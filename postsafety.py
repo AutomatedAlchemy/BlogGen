@@ -99,17 +99,35 @@ def secure_post_html(html):
     return PREFIX + html
 
 
-_ATTR_REF = re.compile(r"""(\b(?:src|href)\s*=\s*)(["'])(.*?)\2""", re.I | re.S)
+_VALUE = r"""(?:"[^"]*"|'[^']*'|[^\s"'>]+)"""
+# One pattern for every place an image can be named, so matches come in
+# document order. Groups: a plain src/href/poster, a srcset, a style attribute,
+# a <style> block.
+_REF = re.compile(
+    r"""(?P<plain>\b(?:src|href|poster)\s*=\s*)(?P<pv>""" + _VALUE + r""")"""
+    r"""|(?P<sset>\bsrcset\s*=\s*)(?P<sv>""" + _VALUE + r""")"""
+    r"""|(?P<sty>\bstyle\s*=\s*)(?P<yv>""" + _VALUE + r""")"""
+    r"""|(?P<blk><style\b[^>]*>)(?P<bv>.*?)(?=</style)""",
+    re.I | re.S)
+_CSS_URL = re.compile(r"""(url\(\s*)(["']?)([^"')]*?)\2(\s*\))""", re.I)
+
+
+def _unquote(value):
+    if value[:1] in "\"'" and value[-1:] == value[:1] and len(value) > 1:
+        return value[0], value[1:-1]
+    return "", value
 
 
 def rewrite_image_refs(html, renames):
-    """Point src/href attribute values at the names the images were saved under.
+    """Point image references at the names the images were saved under.
 
     renames is a list of (wanted, saved) pairs, one per image, in image order.
-    Only a value that equals a wanted name exactly is replaced, so myfig.png is
-    not touched by a rename of fig.png. When several images wanted the same
-    name, the first reference in the HTML takes the first image's file, the
-    second reference the second image's file, and so on.
+    Covers src, href and poster values (quoted or not), every URL of a srcset
+    (descriptors are kept), url(...) in style attributes and <style> blocks, and
+    a leading ./. Only a value that equals a wanted name exactly is replaced, so
+    myfig.png is not touched by a rename of fig.png. When several images wanted
+    the same name, the first reference in the HTML takes the first image's file,
+    the second reference the second image's file, and so on.
     """
     queues = {}
     for wanted, saved in renames:
@@ -117,12 +135,34 @@ def rewrite_image_refs(html, renames):
     if not any(w != s for w, s in renames):
         return html
 
-    def swap(m):
-        value = m.group(3)
-        queue = queues.get(value)
+    def new_name(url):
+        lead = "./" if url.startswith("./") else ""
+        queue = queues.get(url[len(lead):])
         if not queue:
-            return m.group(0)
-        new = queue.pop(0) if len(queue) > 1 else queue[0]
-        return f"{m.group(1)}{m.group(2)}{new}{m.group(2)}"
+            return url
+        return lead + (queue.pop(0) if len(queue) > 1 else queue[0])
 
-    return _ATTR_REF.sub(swap, html)
+    def css(text):
+        return _CSS_URL.sub(
+            lambda m: m.group(1) + m.group(2) + new_name(m.group(3)) + m.group(2)
+            + m.group(4), text)
+
+    def srcset(text):
+        def cand(m):
+            return m.group(1) + new_name(m.group(2)) + m.group(3)
+        return ",".join(re.sub(r"(\s*)(\S+)(.*)", cand, c, count=1, flags=re.S)
+                        for c in text.split(","))
+
+    def swap(m):
+        if m.group("blk"):
+            return m.group("blk") + css(m.group("bv"))
+        if m.group("plain"):
+            head, value, fn = m.group("plain"), m.group("pv"), new_name
+        elif m.group("sset"):
+            head, value, fn = m.group("sset"), m.group("sv"), srcset
+        else:
+            head, value, fn = m.group("sty"), m.group("yv"), css
+        quote, inner = _unquote(value)
+        return f"{head}{quote}{fn(inner)}{quote}"
+
+    return _REF.sub(swap, html)

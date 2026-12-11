@@ -250,3 +250,43 @@ def test_files_the_post_folder_writes_are_reserved(tmp_path):
         name = postsafety.safe_image_name(str(tmp_path), wanted)
         assert name.lower() not in postsafety.RESERVED_NAMES
     assert postsafety.safe_image_name(str(tmp_path), "index.html") == "index_2.html"
+
+
+def _rw(html, wanted="fig.png", saved="fig_2.png"):
+    return postsafety.rewrite_image_refs(html, [(wanted, saved)])
+
+
+def test_image_rename_covers_srcset_poster_and_unquoted_values():
+    assert _rw('<img srcset="fig.png 1x, fig.png 2x, other.png 3x">') == \
+        '<img srcset="fig_2.png 1x, fig_2.png 2x, other.png 3x">'
+    assert _rw('<img srcset="fig.png">') == '<img srcset="fig_2.png">'
+    assert _rw('<img srcset="myfig.png 1x">') == '<img srcset="myfig.png 1x">'
+    assert _rw('<video poster="fig.png">') == '<video poster="fig_2.png">'
+    assert _rw("<img src=fig.png>") == "<img src=fig_2.png>"
+    assert _rw("<img src=myfig.png>") == "<img src=myfig.png>"
+
+
+def test_image_rename_covers_css_urls_in_style_attributes_and_blocks():
+    for form in ("url(fig.png)", "url('fig.png')", 'url("fig.png")'):
+        out = _rw(f'<div style="background:{form}">'.replace('"fig.png"', "'fig.png'"))
+        assert "fig_2.png" in out and "fig.png" not in out.replace("fig_2.png", "")
+        out = _rw(f"<style>.a{{background:{form}}}</style>")
+        assert out == f"<style>.a{{background:{form.replace('fig.png', 'fig_2.png')}}}</style>"
+    assert _rw("<style>.a{background:url(myfig.png)}</style>") == \
+        "<style>.a{background:url(myfig.png)}</style>"
+    assert _rw("<p>url(fig.png)</p>") == "<p>url(fig.png)</p>"
+
+
+def test_image_rename_keeps_a_leading_dot_slash():
+    assert _rw('<img src="./fig.png">') == '<img src="./fig_2.png">'
+    assert _rw("<img src=./fig.png>") == "<img src=./fig_2.png>"
+    assert _rw('<img src="./myfig.png">') == '<img src="./myfig.png">'
+
+
+def test_duplicate_names_follow_document_order_across_forms():
+    html = ('<img src="fig.png"><div style="background:url(fig.png)">'
+            '<img srcset="fig.png 2x">')
+    out = postsafety.rewrite_image_refs(
+        html, [("fig.png", "fig.png"), ("fig.png", "fig_2.png")])
+    assert out == ('<img src="fig.png"><div style="background:url(fig_2.png)">'
+                   '<img srcset="fig_2.png 2x">')
