@@ -152,3 +152,17 @@ def test_root_dir_is_appended_not_put_ahead_of_the_stdlib(main_mod, monkeypatch)
     spec.loader.exec_module(mod)
     assert sys.path[-1] == root
     assert sys.path.index(root) > sys.path.index(os.path.dirname(os.__file__))
+
+
+def test_dialog_command_marks_its_pasted_text_file_as_temp(main_mod):
+    cmd = main_mod.build_dialog_command(
+        {"texts": ["a", "b"], "files": ["n.pdf"], "images": ["i.png"]})
+    path = cmd[cmd.index("--raw-text-file") + 1]
+    try:
+        assert cmd[cmd.index("--raw-text-file") + 2] == "--raw-text-is-temp"
+        assert open(path, encoding="utf-8").read() == "a\n\n=== TEXT ENTRY ===\nb"
+        assert cmd[cmd.index("--text-files") + 1] == "n.pdf"
+        assert cmd[cmd.index("--image-files") + 1] == "i.png"
+    finally:
+        os.unlink(path)
+    assert "--raw-text-file" not in main_mod.build_dialog_command({"files": ["n.pdf"]})

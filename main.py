@@ -1760,6 +1760,28 @@ def save_and_open_blogpost_content(html_content, image_descriptions, source_name
     return html_path
 
 
+def build_dialog_command(result):
+    """Build the konsole command that analyzes what the content dialog collected.
+
+    Pasted text goes into a temp file that this process creates, so the command
+    marks it with --raw-text-is-temp and bloggen deletes it after reading.
+    """
+    cmd = ["konsole", "-e", sys.executable, os.path.abspath(__file__), "--analyze-only"]
+    if result.get('texts'):
+        combined_texts = "\n\n=== TEXT ENTRY ===\n".join(result['texts'])
+        temp_text_file = tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False, encoding='utf-8')
+        temp_text_file.write(combined_texts)
+        temp_text_file.close()
+        cmd.extend(["--raw-text-file", temp_text_file.name, "--raw-text-is-temp"])
+    if result.get('files'):
+        cmd.append("--text-files")
+        cmd.extend(result['files'])
+    if result.get('images'):
+        cmd.append("--image-files")
+        cmd.extend(result['images'])
+    return cmd
+
+
 def main():
     args = parse_arguments()
 
@@ -1917,28 +1939,7 @@ def main():
         result = open_content_dialog()
 
         if result:
-            python_exec = sys.executable
-            script_path = os.path.abspath(__file__)
-            cmd = ["konsole", "-e", python_exec, script_path, "--analyze-only"]
-
-            # Handle pasted texts - save to temp file
-            if result.get('texts'):
-                combined_texts = "\n\n=== TEXT ENTRY ===\n".join(result['texts'])
-                temp_text_file = tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False, encoding='utf-8')
-                temp_text_file.write(combined_texts)
-                temp_text_file.close()
-                cmd.extend(["--raw-text-file", temp_text_file.name])
-
-            # Handle document files (PDFs, text files)
-            if result.get('files'):
-                cmd.append("--text-files")
-                cmd.extend(result['files'])
-
-            # Handle image files
-            if result.get('images'):
-                cmd.append("--image-files")
-                cmd.extend(result['images'])
-
+            cmd = build_dialog_command(result)
             subprocess.Popen(cmd)
         else:
             print(colored("No content provided. Exiting.", "yellow"))
