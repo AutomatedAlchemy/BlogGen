@@ -6,6 +6,21 @@ import os
 import re
 
 _NAME_OK = re.compile(r"[^\w.\-]")
+MAX_NAME_BYTES = 100
+# Files the post folder writes itself. An image must never take these names.
+RESERVED_NAMES = frozenset({"index.html", "source.json"})
+
+
+def _cap_bytes(name, limit=MAX_NAME_BYTES):
+    """Cut name to limit UTF-8 bytes at a character boundary, keeping the extension."""
+    if len(name.encode("utf-8")) <= limit:
+        return name
+    stem, ext = os.path.splitext(name)
+    if len(ext.encode("utf-8")) > 20:
+        stem, ext = name, ""
+    room = limit - len(ext.encode("utf-8"))
+    stem = stem.encode("utf-8")[:room].decode("utf-8", "ignore")
+    return (stem or "image") + ext
 
 
 def safe_image_name(post_dir, wanted, fallback="image.png"):
@@ -20,13 +35,15 @@ def safe_image_name(post_dir, wanted, fallback="image.png"):
     if not name or not name.strip("_"):
         name = fallback
     root = os.path.realpath(post_dir)
-    stem, ext = os.path.splitext(name)
+    stem, ext = os.path.splitext(_cap_bytes(name, MAX_NAME_BYTES - 6))
+    name = stem + ext
     candidate, n = name, 1
     while True:
         target = os.path.realpath(os.path.join(root, candidate))
         if os.path.dirname(target) != root:
             raise ValueError(f"file name leaves the post folder: {wanted!r}")
-        if not os.path.lexists(os.path.join(root, candidate)):
+        if (candidate.lower() not in RESERVED_NAMES
+                and not os.path.lexists(os.path.join(root, candidate))):
             return candidate
         n += 1
         candidate = f"{stem}_{n}{ext}"

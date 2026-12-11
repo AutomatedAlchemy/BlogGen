@@ -181,3 +181,20 @@ def test_two_images_with_the_same_name_keep_their_own_files():
     out = postsafety.rewrite_image_refs(
         html, [("fig.png", "fig.png"), ("fig.png", "fig_2.png")])
     assert out == '<img src="fig.png"><img src="fig_2.png">'
+
+
+def test_long_names_are_capped_at_a_character_boundary(tmp_path):
+    for wanted in ("a" * 300 + ".png", "ä" * 200 + ".png", "ä" * 51 + "x" * 300):
+        name = postsafety.safe_image_name(str(tmp_path), wanted)
+        assert len(name.encode("utf-8")) <= 100
+        name.encode("utf-8").decode("utf-8")
+    assert postsafety.safe_image_name(str(tmp_path), "a" * 300 + ".png").endswith(".png")
+    (tmp_path / ("a" * 94 + ".png")).write_bytes(b"x")
+    assert len(postsafety.safe_image_name(str(tmp_path), "a" * 300 + ".png").encode()) <= 100
+
+
+def test_files_the_post_folder_writes_are_reserved(tmp_path):
+    for wanted in ("index.html", "INDEX.HTML", "source.json"):
+        name = postsafety.safe_image_name(str(tmp_path), wanted)
+        assert name.lower() not in postsafety.RESERVED_NAMES
+    assert postsafety.safe_image_name(str(tmp_path), "index.html") == "index_2.html"
