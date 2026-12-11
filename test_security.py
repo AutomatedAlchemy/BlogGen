@@ -112,6 +112,25 @@ def test_csp_is_the_first_thing_in_the_file():
         assert "<!-- <head>" not in out[:len(prefix)]
         assert not body.lower().lstrip().startswith("<!doctype")
         assert out.count(postsafety.CSP_META) == 1
+        assert "refresh" not in body.lower()
+
+
+def test_every_meta_with_http_equiv_is_removed():
+    evil = [
+        '<meta http-equiv="refresh" content="0;url=https://x">',
+        "<META HTTP-EQUIV=Refresh CONTENT='0;url=https://x'>",
+        "<meta http-equiv=refresh content=0;url=https://x>",
+        '<meta content="a>b" http-equiv="refresh">',
+        '<meta\nhttp-equiv\n=\n"refresh"\ncontent="0">',
+        "<meta/http-equiv=refresh content=0>",
+        '<meta http-equiv="set-cookie" content="a=b">',
+        "<me<meta http-equiv=x>ta http-equiv=refresh content=0>",
+    ]
+    for tag in evil:
+        out = postsafety.secure_post_html("<head>" + tag + "</head><p>ok</p>")
+        assert out == postsafety.PREFIX + "<head></head><p>ok</p>", tag
+    keep = '<meta name="viewport" content="http-equiv=refresh"><meta charset="utf-8">'
+    assert postsafety.secure_post_html(keep) == postsafety.PREFIX + keep
 
 
 def test_model_text_never_precedes_the_csp():
@@ -290,3 +309,21 @@ def test_duplicate_names_follow_document_order_across_forms():
         html, [("fig.png", "fig.png"), ("fig.png", "fig_2.png")])
     assert out == ('<img src="fig.png"><div style="background:url(fig_2.png)">'
                    '<img srcset="fig_2.png 2x">')
+
+
+
+def test_data_src_and_prose_are_not_image_references():
+    html = ('<img data-src="fig.png"><p>x src="fig.png" in prose</p>'
+            '<script>var s = \'<b src="fig.png">\';</script><!-- <img src="fig.png"> -->'
+            '<img src="fig.png"><img src="fig.png">')
+    out = postsafety.rewrite_image_refs(
+        html, [("fig.png", "fig.png"), ("fig.png", "fig_2.png")])
+    assert out.startswith(html[:html.index('<img src="fig.png"><img')])
+    assert out.endswith('<img src="fig.png"><img src="fig_2.png">')
+
+
+def test_self_closing_unquoted_value_is_rewritten():
+    out = postsafety.rewrite_image_refs("<img src=fig.png/>", [("fig.png", "fig_2.png")])
+    assert out == "<img src=fig_2.png/>"
+    out = postsafety.rewrite_image_refs("<a href=x/y.png>", [("x/y.png", "z.png")])
+    assert out == "<a href=z.png>"

@@ -86,29 +86,58 @@ _LEADING_DOCTYPE = re.compile(r"\A\s*<!doctype[^>]*>", re.I)
 PREFIX = '<!DOCTYPE html><meta charset="utf-8">' + CSP_META
 
 
+_ATTR_QUOTED = r"""(?:"[^"]*"|'[^']*'|[^>"'])"""
+_META_TAG = re.compile(r"<meta(?=[\s/>])" + _ATTR_QUOTED + r"*>", re.I)
+_ATTR_NAME = re.compile(
+    r"""(?:^|[\s/])([^\s"'>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]*))?""")
+
+
+def _is_http_equiv(tag):
+    return any(m.group(1).lower() == "http-equiv"
+               for m in _ATTR_NAME.finditer(tag[len("<meta"):-1]))
+
+
+def strip_http_equiv_meta(html):
+    """Remove every <meta> tag that has an http-equiv attribute (any value).
+
+    A refresh would navigate a post away from the page the index framed. Only
+    the CSP meta in PREFIX may carry http-equiv. Repeats until nothing is left,
+    so removing one tag cannot join its neighbours into a new one.
+    """
+    while True:
+        out = _META_TAG.sub(
+            lambda m: "" if _is_http_equiv(m.group(0)) else m.group(0), html)
+        if out == html:
+            return out
+        html = out
+
+
 def secure_post_html(html):
     """Pin MathJax to the exact version and put the CSP first in the file.
 
     The file starts with a doctype, a charset and the CSP meta tag, before any
     byte the model wrote, so the policy governs the whole page and cannot be
-    hidden in a comment or pushed behind a script, <base> or <meta http-equiv>.
-    A doctype the model wrote at the very start is dropped.
+    hidden in a comment or pushed behind a script or <base>. Every other
+    <meta http-equiv> (such as a refresh) is removed. A doctype the model wrote at the very start is dropped.
     """
+    html = strip_http_equiv_meta(html)
     html = _MATHJAX_REF.sub(MATHJAX_URL, html)
     html = _LEADING_DOCTYPE.sub("", html, count=1)
     return PREFIX + html
 
 
-_VALUE = r"""(?:"[^"]*"|'[^']*'|[^\s"'>]+)"""
-# One pattern for every place an image can be named, so matches come in
-# document order. Groups: a plain src/href/poster, a srcset, a style attribute,
-# a <style> block.
+# One pattern for the places an image can be named, so matches come in document
+# order. Comments and scripts are skipped. A <style> block gets its url(...)
+# rewritten. Any other tag has its attributes scanned one by one.
+_VALUE = r"""(?:"[^"]*"|'[^']*'|[^\s"'>]+?(?=/?>|\s))"""
 _REF = re.compile(
-    r"""(?P<plain>\b(?:src|href|poster)\s*=\s*)(?P<pv>""" + _VALUE + r""")"""
-    r"""|(?P<sset>\bsrcset\s*=\s*)(?P<sv>""" + _VALUE + r""")"""
-    r"""|(?P<sty>\bstyle\s*=\s*)(?P<yv>""" + _VALUE + r""")"""
-    r"""|(?P<blk><style\b[^>]*>)(?P<bv>.*?)(?=</style)""",
+    r"""(?P<skip><!--.*?(?:-->|\Z)|<script\b""" + _ATTR_QUOTED + r"""*>.*?(?:</script|\Z))"""
+    r"""|(?P<blk><style\b""" + _ATTR_QUOTED + r"""*>)(?P<bv>.*?)(?=</style|\Z)"""
+    r"""|(?P<tag><[a-zA-Z]""" + _ATTR_QUOTED + r"""*>)""",
     re.I | re.S)
+_ATTR = re.compile(
+    r"""(?P<pre>[\s/])(?P<name>[^\s"'>/=]+)(?P<eq>\s*=\s*)(?P<val>""" + _VALUE + ")",
+    re.S)
 _CSS_URL = re.compile(r"""(url\(\s*)(["']?)([^"')]*?)\2(\s*\))""", re.I)
 
 
@@ -153,16 +182,24 @@ def rewrite_image_refs(html, renames):
         return ",".join(re.sub(r"(\s*)(\S+)(.*)", cand, c, count=1, flags=re.S)
                         for c in text.split(","))
 
+    def attr(m):
+        name = m.group("name").lower()
+        if name in ("src", "href", "poster"):
+            fn = new_name
+        elif name == "srcset":
+            fn = srcset
+        elif name == "style":
+            fn = css
+        else:
+            return m.group(0)
+        quote, inner = _unquote(m.group("val"))
+        return f"{m.group('pre')}{m.group('name')}{m.group('eq')}{quote}{fn(inner)}{quote}"
+
     def swap(m):
         if m.group("blk"):
             return m.group("blk") + css(m.group("bv"))
-        if m.group("plain"):
-            head, value, fn = m.group("plain"), m.group("pv"), new_name
-        elif m.group("sset"):
-            head, value, fn = m.group("sset"), m.group("sv"), srcset
-        else:
-            head, value, fn = m.group("sty"), m.group("yv"), css
-        quote, inner = _unquote(value)
-        return f"{head}{quote}{fn(inner)}{quote}"
+        if m.group("tag"):
+            return _ATTR.sub(attr, m.group("tag"))
+        return m.group(0)
 
     return _REF.sub(swap, html)
