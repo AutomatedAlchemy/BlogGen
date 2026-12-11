@@ -395,3 +395,12 @@ def test_securing_a_secured_post_changes_nothing():
     once = postsafety.secure_post_html("<html><head></head><body><p>x</p></body></html>")
     assert postsafety.secure_post_html(once) == once
     assert postsafety.secure_post_html(postsafety.secure_post_html(once)) == once
+
+
+def test_a_failed_temp_delete_keeps_the_text(main_mod, tmp_path, monkeypatch):
+    temp = tmp_path / "pasted.txt"
+    temp.write_text("pasted", encoding="utf-8")
+    def refuse(path):
+        raise PermissionError(path)
+    monkeypatch.setattr(main_mod.os, "remove", refuse)
+    assert main_mod.read_raw_text(str(temp), is_temp=True) == "pasted"

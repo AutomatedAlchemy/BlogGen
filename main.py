@@ -1449,7 +1449,10 @@ def read_raw_text(path, is_temp=False):
     with open(path, 'r', encoding='utf-8') as f:
         text = f.read().strip()
     if is_temp:
-        os.remove(path)
+        try:
+            os.remove(path)
+        except OSError:
+            pass  # a failed cleanup must not cost the text
     return text
 
 
