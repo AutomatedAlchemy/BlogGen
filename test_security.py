@@ -102,3 +102,22 @@ def test_template_inline_mathjax_config_matches_the_allowed_hash():
     page = (TOOL_DIR / "assets" / "template.html").read_text()
     inline = re.findall(r"^<script>(.*?)</script>", page, re.S | re.M)
     assert inline == [postsafety.MATHJAX_CONFIG]
+
+
+def test_raw_text_file_of_the_user_is_not_deleted(main_mod, tmp_path):
+    notes = tmp_path / "notes.txt"
+    notes.write_text("my own notes\n")
+    assert main_mod.read_raw_text(str(notes)) == "my own notes"
+    assert notes.exists()
+
+
+def test_raw_text_file_marked_as_temp_is_deleted(main_mod, tmp_path):
+    temp = tmp_path / "sb_text.txt"
+    temp.write_text("pasted\n")
+    assert main_mod.read_raw_text(str(temp), is_temp=True) == "pasted"
+    assert not temp.exists()
+
+
+def test_raw_text_is_temp_flag_defaults_off(main_mod, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["main.py", "--raw-text-file", "n.txt"])
+    assert main_mod.parse_arguments().raw_text_is_temp is False

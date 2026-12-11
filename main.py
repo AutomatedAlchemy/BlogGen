@@ -154,10 +154,10 @@ export BLOGGEN_ENV={env_file}
 # From literal/pasted text, or from the current conversation — write it to a
 # file first (summarise the discussion into it), then pass it
 printf '%s' "the text to write up" > /tmp/sb_text.txt
-"$PY" "$SB" --analyze-only --raw-text-file /tmp/sb_text.txt
+"$PY" "$SB" --analyze-only --raw-text-file /tmp/sb_text.txt --raw-text-is-temp
 
 # Mix any of the above in one post
-"$PY" "$SB" --analyze-only --text-files notes.pdf --image-files fig1.png --raw-text-file /tmp/sb_text.txt
+"$PY" "$SB" --analyze-only --text-files notes.pdf --image-files fig1.png --raw-text-file /tmp/sb_text.txt --raw-text-is-temp
 ```
 
 ## Mode C — hybrid (rare)
@@ -432,7 +432,8 @@ def parse_arguments():
     parser.add_argument("--screenshot-is-temp", action="store_true", help=argparse.SUPPRESS)  # Set only by the parent: the child may delete that temp file
     parser.add_argument("--text-files", type=str, nargs='*', help=argparse.SUPPRESS)  # Paths to text/PDF files
     parser.add_argument("--image-files", type=str, nargs='*', help=argparse.SUPPRESS)  # Paths to image files
-    parser.add_argument("--raw-text-file", type=str, help=argparse.SUPPRESS)  # Path to temp file with pasted text
+    parser.add_argument("--raw-text-file", type=str, help=argparse.SUPPRESS)  # Path to file with pasted text
+    parser.add_argument("--raw-text-is-temp", action="store_true", help=argparse.SUPPRESS)  # Set only by whoever created that file as a temp: bloggen may delete it after reading
     parser.add_argument("--content-dir", type=str, help=argparse.SUPPRESS)  # Directory with extracted PDF images
     parser.add_argument("--source", type=str, nargs='*', default=[], metavar="ORIGIN",
                         help="Where the material came from: a path, a repo, a URL, or a "
@@ -1440,6 +1441,17 @@ def _rmdir_if_temp(path):
             pass
 
 
+def read_raw_text(path, is_temp=False):
+    """Read the pasted-text file. Delete it afterwards only when the caller
+    marked it as a temp file it created (--raw-text-is-temp); a file the user
+    passed in is theirs and stays."""
+    with open(path, 'r', encoding='utf-8') as f:
+        text = f.read().strip()
+    if is_temp:
+        os.remove(path)
+    return text
+
+
 def _owns_screenshot(args):
     """True when the screenshot is the GUI's own temp capture. A file the user
     passed with --screenshot-path belongs to the user and is never deleted."""
@@ -1792,13 +1804,11 @@ def main():
                 # Process raw pasted text
                 if args.raw_text_file and os.path.exists(args.raw_text_file):
                     try:
-                        with open(args.raw_text_file, 'r', encoding='utf-8') as f:
-                            raw_text = f.read().strip()
+                        raw_text = read_raw_text(args.raw_text_file, args.raw_text_is_temp)
                         if raw_text:
                             all_text.append(f"=== PASTED TEXT ===\n{raw_text}")
                             source_names.append("pasted_text")
                             print(colored(f"Loaded {len(raw_text)} characters of pasted text", "green"))
-                        os.remove(args.raw_text_file)
                     except Exception as e:
                         print(colored(f"Warning: Could not read pasted text: {e}", "yellow"))
 

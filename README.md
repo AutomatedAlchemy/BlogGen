@@ -77,10 +77,10 @@ python main.py --analyze-only --screenshot-path shot.png
 
 # From literal text — write it to a file first
 printf '%s' "the text to write up" > /tmp/sb_text.txt
-python main.py --analyze-only --raw-text-file /tmp/sb_text.txt
+python main.py --analyze-only --raw-text-file /tmp/sb_text.txt --raw-text-is-temp
 
 # Mix any of the above in one post
-python main.py --analyze-only --text-files notes.pdf --image-files fig1.png --raw-text-file /tmp/sb_text.txt
+python main.py --analyze-only --text-files notes.pdf --image-files fig1.png --raw-text-file /tmp/sb_text.txt --raw-text-is-temp
 ```
 
 The tool prints `Saved HTML: <path>` for the generated file.
