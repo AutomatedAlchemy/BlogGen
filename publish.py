@@ -40,6 +40,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import provenance  # noqa: E402  — sibling module, needs _HERE on sys.path first
 import outdir  # noqa: E402
+import postsafety  # noqa: E402
 
 # --- kept in sync with main.py ---
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -119,7 +120,7 @@ def publish(html_path, image_files, name=None, open_browser=True, sources=None):
 
     out_html = os.path.join(post_dir, "index.html")
     with open(out_html, "w", encoding="utf-8") as f:
-        f.write(html)
+        f.write(postsafety.secure_post_html(html))
     # Same output contract as main.py — callers grep for this line.
     print(colored(f"Saved HTML: {out_html}", "cyan"))
 

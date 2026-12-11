@@ -1,6 +1,7 @@
 """Tests for the fixes from the security audit (B1, B2, B3, B5). Offline."""
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -54,3 +55,50 @@ def test_save_content_does_not_write_outside_or_overwrite(main_mod, tmp_path, mo
     assert (post / "keep.png").read_bytes() == b"original"
     assert (post / "keep_2.png").read_bytes() == b"img"
     assert (post / "marker_must_not_appear.png").exists()
+
+
+def test_every_post_gets_a_strict_csp_first_in_head():
+    html = postsafety.secure_post_html(
+        "<!DOCTYPE html><html><head><title>t</title>"
+        '<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>'
+        "</head><body>x</body></html>")
+    head = html.split("<head>", 1)[1]
+    assert head.startswith('<meta http-equiv="Content-Security-Policy"')
+    csp = postsafety.CSP
+    assert "default-src 'none'" in csp
+    assert "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
+    assert "script-src https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/ 'sha256-" in csp
+    for directive in ("connect-src 'none'", "form-action 'none'", "frame-src 'none'"):
+        assert directive in csp
+    assert "mathjax@3/" not in html and "mathjax@3.2.2/es5/tex-mml-chtml.js" in html
+
+
+def test_csp_is_added_without_head_or_html_tag():
+    assert postsafety.secure_post_html("<p>x</p>").startswith("<head><meta http-equiv")
+    out = postsafety.secure_post_html("<html lang=en><body>x</body></html>")
+    assert out.startswith('<html lang=en><head><meta http-equiv')
+
+
+def test_saved_post_carries_the_csp(main_mod, tmp_path, monkeypatch):
+    monkeypatch.setattr(main_mod, "_session_post_dir", lambda base: str(tmp_path))
+    monkeypatch.setattr(main_mod, "_record_provenance", lambda d, h: h)
+    monkeypatch.setattr(main_mod.webbrowser, "register", lambda *a, **k: None)
+    monkeypatch.setattr(main_mod.webbrowser, "get",
+                        lambda *a, **k: type("B", (), {"open": lambda s, u: None})())
+    main_mod.save_and_open_blogpost_content(
+        "<html><head></head><body><script>fetch('http://x')</script></body></html>", [], "t")
+    saved = (tmp_path / "index.html").read_text()
+    assert "Content-Security-Policy" in saved
+
+
+def test_index_iframe_is_sandboxed():
+    page = (TOOL_DIR / "assets" / "index_template.html").read_text()
+    tag = page.split('<iframe id="frame"', 1)[1].split(">", 1)[0]
+    assert 'sandbox="allow-scripts"' in tag
+    assert "allow-same-origin" not in tag
+
+
+def test_template_inline_mathjax_config_matches_the_allowed_hash():
+    page = (TOOL_DIR / "assets" / "template.html").read_text()
+    inline = re.findall(r"^<script>(.*?)</script>", page, re.S | re.M)
+    assert inline == [postsafety.MATHJAX_CONFIG]

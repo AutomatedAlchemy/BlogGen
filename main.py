@@ -611,7 +611,7 @@ def save_and_open_followup_blogpost(html_content, combined_name):
     post_dir = _session_post_dir(f"blogpost_{base_name}_{timestamp}")
     html_path = os.path.join(post_dir, "index.html")
     with open(html_path, "w", encoding="utf-8") as f:
-        f.write(html_content)
+        f.write(postsafety.secure_post_html(html_content))
     print(colored(f"Saved follow-up HTML: {html_path}", "cyan"))
     print(colored(f"\nOpening in browser...", "blue"))
     try:
@@ -1228,7 +1228,7 @@ STEP 3 - HTML/STYLING REQUIREMENTS:
 - Include the image with: <img src="{image_filename}" alt="Screenshot">
 - Proper meta tags for charset and viewport
 - LATEX SUPPORT: Include MathJax for any mathematical content:
-  * Add this script in <head>: <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+  * Add this script in <head>: <script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
   * Use \\( ... \\) for inline math and \\[ ... \\] for display math
   * NEVER use raw LaTeX without MathJax delimiters
 
@@ -1414,7 +1414,7 @@ def save_and_open_blogpost(html_content, temp_screenshot, image_filename):
 
     # Save HTML
     with open(html_path, "w", encoding="utf-8") as f:
-        f.write(html_content)
+        f.write(postsafety.secure_post_html(html_content))
     print(colored(f"Saved HTML: {html_path}", "cyan"))
 
     # Open in browser
@@ -1641,7 +1641,7 @@ STEP 3 - HTML/STYLING REQUIREMENTS:
 - Proper meta tags for charset and viewport
 - Include images with appropriate styling and captions
 - LATEX SUPPORT: Include MathJax for any mathematical content:
-  * Add this script in <head>: <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+  * Add this script in <head>: <script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
   * Use \\( ... \\) for inline math and \\[ ... \\] for display math
   * NEVER use raw LaTeX without MathJax delimiters
 
@@ -1731,7 +1731,7 @@ def save_and_open_blogpost_content(html_content, image_descriptions, source_name
 
     # Save HTML
     with open(html_path, "w", encoding="utf-8") as f:
-        f.write(html_content)
+        f.write(postsafety.secure_post_html(html_content))
     print(colored(f"Saved HTML: {html_path}", "cyan"))
 
     # Open in browser
