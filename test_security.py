@@ -108,11 +108,13 @@ def test_saved_post_carries_the_csp(main_mod, tmp_path, monkeypatch):
     assert "Content-Security-Policy" in saved
 
 
-def test_index_iframe_is_sandboxed():
+def test_index_iframe_has_no_sandbox_and_posts_carry_the_csp():
+    # A sandbox would hide the images of a framed post in Chrome over file://
+    # and block target=_blank links. The CSP in each post is the protection.
     page = (TOOL_DIR / "assets" / "index_template.html").read_text()
     tag = page.split('<iframe id="frame"', 1)[1].split(">", 1)[0]
-    assert 'sandbox="allow-scripts"' in tag
-    assert "allow-same-origin" not in tag
+    assert "sandbox" not in tag
+    assert postsafety.secure_post_html("<p>x</p>").startswith(postsafety.PREFIX)
 
 
 def test_template_inline_mathjax_config_matches_the_allowed_hash():
