@@ -389,3 +389,9 @@ def test_suggested_names_are_unique_before_the_post_is_written():
         ["fig.png", "fig.png", "../FIG.png", "index.html", "", "a b.png"])
     assert names == ["fig.png", "fig_2.png", "FIG_3.png", "index_2.html", "image.png", "a_b.png"]
     assert len({n.lower() for n in names}) == len(names)
+
+
+def test_securing_a_secured_post_changes_nothing():
+    once = postsafety.secure_post_html("<html><head></head><body><p>x</p></body></html>")
+    assert postsafety.secure_post_html(once) == once
+    assert postsafety.secure_post_html(postsafety.secure_post_html(once)) == once

@@ -256,8 +256,12 @@ def secure_post_html(html):
     The file starts with a doctype, a charset and the CSP meta tag, before any
     byte the model wrote, so the policy governs the whole page and cannot be
     hidden in a comment or pushed behind a script or <base>. Every other
-    <meta http-equiv> (such as a refresh) is removed. A doctype the model wrote at the very start is dropped.
+    <meta http-equiv> (such as a refresh) is removed. A doctype the model wrote
+    at the very start is dropped. A post that already starts with the prefix
+    comes out unchanged, so securing it again adds nothing.
     """
+    while html.startswith(PREFIX):
+        html = html[len(PREFIX):]
     html = strip_http_equiv_meta(html)
     html = _MATHJAX_REF.sub(MATHJAX_URL, html)
     html = _LEADING_DOCTYPE.sub("", html, count=1)
