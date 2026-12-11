@@ -166,3 +166,18 @@ def test_dialog_command_marks_its_pasted_text_file_as_temp(main_mod):
     finally:
         os.unlink(path)
     assert "--raw-text-file" not in main_mod.build_dialog_command({"files": ["n.pdf"]})
+
+
+def test_image_rename_only_touches_exact_attribute_values():
+    html = ('<img src="fig.png"><img src=\'myfig.png\'><a href="fig.png">fig.png</a>'
+            '<p>see fig.png</p>')
+    out = postsafety.rewrite_image_refs(html, [("fig.png", "fig_1.png")])
+    assert out == ('<img src="fig_1.png"><img src=\'myfig.png\'><a href="fig_1.png">fig.png</a>'
+                   '<p>see fig.png</p>')
+
+
+def test_two_images_with_the_same_name_keep_their_own_files():
+    html = '<img src="fig.png"><img src="fig.png">'
+    out = postsafety.rewrite_image_refs(
+        html, [("fig.png", "fig.png"), ("fig.png", "fig_2.png")])
+    assert out == '<img src="fig.png"><img src="fig_2.png">'

@@ -80,3 +80,32 @@ def secure_post_html(html):
     html = _MATHJAX_REF.sub(MATHJAX_URL, html)
     html = _LEADING_DOCTYPE.sub("", html, count=1)
     return PREFIX + html
+
+
+_ATTR_REF = re.compile(r"""(\b(?:src|href)\s*=\s*)(["'])(.*?)\2""", re.I | re.S)
+
+
+def rewrite_image_refs(html, renames):
+    """Point src/href attribute values at the names the images were saved under.
+
+    renames is a list of (wanted, saved) pairs, one per image, in image order.
+    Only a value that equals a wanted name exactly is replaced, so myfig.png is
+    not touched by a rename of fig.png. When several images wanted the same
+    name, the first reference in the HTML takes the first image's file, the
+    second reference the second image's file, and so on.
+    """
+    queues = {}
+    for wanted, saved in renames:
+        queues.setdefault(wanted, []).append(saved)
+    if not any(w != s for w, s in renames):
+        return html
+
+    def swap(m):
+        value = m.group(3)
+        queue = queues.get(value)
+        if not queue:
+            return m.group(0)
+        new = queue.pop(0) if len(queue) > 1 else queue[0]
+        return f"{m.group(1)}{m.group(2)}{new}{m.group(2)}"
+
+    return _ATTR_REF.sub(swap, html)
