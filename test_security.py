@@ -62,8 +62,8 @@ def test_every_post_gets_a_strict_csp_first_in_head():
         "<!DOCTYPE html><html><head><title>t</title>"
         '<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>'
         "</head><body>x</body></html>")
-    head = html.split("<head>", 1)[1]
-    assert head.startswith('<meta http-equiv="Content-Security-Policy"')
+    assert html.startswith(postsafety.PREFIX)
+    assert html.count("<!DOCTYPE") == 1
     csp = postsafety.CSP
     assert "default-src 'none'" in csp
     assert "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
@@ -73,10 +73,27 @@ def test_every_post_gets_a_strict_csp_first_in_head():
     assert "mathjax@3/" not in html and "mathjax@3.2.2/es5/tex-mml-chtml.js" in html
 
 
-def test_csp_is_added_without_head_or_html_tag():
-    assert postsafety.secure_post_html("<p>x</p>").startswith("<head><meta http-equiv")
-    out = postsafety.secure_post_html("<html lang=en><body>x</body></html>")
-    assert out.startswith('<html lang=en><head><meta http-equiv')
+def test_csp_is_the_first_thing_in_the_file():
+    prefix = postsafety.PREFIX
+    assert prefix.startswith('<!DOCTYPE html><meta charset="utf-8"><meta http-equiv')
+    for evil in ("<p>x</p>",
+                 "<html lang=en><body>x</body></html>",
+                 "<html><script>alert(1)</script><head></head>",
+                 "<base href='http://evil/'><meta http-equiv='refresh' content='0'>",
+                 "<!-- <head> --><html><head></head><body>x</body></html>",
+                 "<!doctype html>\n<html><head></head></html>"):
+        out = postsafety.secure_post_html(evil)
+        assert out.startswith(prefix)
+        body = out[len(prefix):]
+        assert "<!-- <head>" not in out[:len(prefix)]
+        assert not body.lower().lstrip().startswith("<!doctype")
+        assert out.count(postsafety.CSP_META) == 1
+
+
+def test_model_text_never_precedes_the_csp():
+    out = postsafety.secure_post_html("MODEL<script>x</script><head>")
+    assert out.index("MODEL") > out.index(postsafety.CSP_META)
+
 
 
 def test_saved_post_carries_the_csp(main_mod, tmp_path, monkeypatch):

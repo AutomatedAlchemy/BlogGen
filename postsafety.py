@@ -65,21 +65,18 @@ CSP_META = f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
 
 _MATHJAX_REF = re.compile(
     r"https://cdn\.jsdelivr\.net/npm/mathjax@[\w.\-^~]*/es5/tex-mml-chtml\.js")
-_HEAD_OPEN = re.compile(r"<head(\s[^>]*)?>", re.I)
-_HTML_OPEN = re.compile(r"<html(\s[^>]*)?>", re.I)
+_LEADING_DOCTYPE = re.compile(r"\A\s*<!doctype[^>]*>", re.I)
+PREFIX = '<!DOCTYPE html><meta charset="utf-8">' + CSP_META
 
 
 def secure_post_html(html):
-    """Pin MathJax to the exact version and put the CSP meta tag first in <head>.
+    """Pin MathJax to the exact version and put the CSP first in the file.
 
-    The tag goes before everything else the model wrote, so it governs the whole
-    page. A post that has no <head> gets one.
+    The file starts with a doctype, a charset and the CSP meta tag, before any
+    byte the model wrote, so the policy governs the whole page and cannot be
+    hidden in a comment or pushed behind a script, <base> or <meta http-equiv>.
+    A doctype the model wrote at the very start is dropped.
     """
     html = _MATHJAX_REF.sub(MATHJAX_URL, html)
-    m = _HEAD_OPEN.search(html)
-    if m:
-        return html[:m.end()] + CSP_META + html[m.end():]
-    m = _HTML_OPEN.search(html)
-    if m:
-        return html[:m.end()] + "<head>" + CSP_META + "</head>" + html[m.end():]
-    return "<head>" + CSP_META + "</head>" + html
+    html = _LEADING_DOCTYPE.sub("", html, count=1)
+    return PREFIX + html
