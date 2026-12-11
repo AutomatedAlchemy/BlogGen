@@ -310,7 +310,7 @@ body:not(.pv-open) .pvhead .pvt{color:var(--faint);font-weight:500}
         <a class="pvbtn" id="pvopen" target="_blank" rel="noopener" hidden>Neuer Tab ↗</a>
         <button class="pvbtn" id="pvclose" hidden>Schließen</button>
       </div>
-      <iframe id="frame" title="Blogpost-Vorschau"></iframe>
+      <iframe id="frame" title="Blogpost-Vorschau" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
       <div id="pvempty">
         <div class="big">Post auswählen — die Vorschau lädt hier.</div>
         <div class="stats" id="stats"></div>
@@ -604,6 +604,11 @@ function open(n, newTab){
   const d = DOCS[row.i];
   state.sel = n; paintSel();
   if (newTab || !wide.matches){ window.open(d.h, "_blank", "noopener"); return; }
+  // Only a post that starts with the CSP (d.csp, decided when the index is
+  // built) is framed without a sandbox. Any older post stays sandboxed.
+  const SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
+  if (d.csp) $("frame").removeAttribute("sandbox");
+  else $("frame").setAttribute("sandbox", SANDBOX);
   $("frame").src = d.h;
   $("pvt").textContent = d.t;
   $("pvd").textContent = d.dt + " · " + fmt(d.w) + " W · " + d.kb + " kB";
@@ -614,6 +619,7 @@ function open(n, newTab){
 function closePreview(){
   document.body.classList.remove("pv-open");
   $("frame").removeAttribute("src");
+  $("frame").setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox");
   $("pvt").textContent = "Vorschau"; $("pvd").textContent = "";
   $("pvopen").hidden = true; $("pvclose").hidden = true;
 }

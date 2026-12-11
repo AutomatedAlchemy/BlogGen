@@ -132,12 +132,40 @@ def test_saved_post_carries_the_csp(main_mod, tmp_path, monkeypatch):
     assert "Content-Security-Policy" in saved
 
 
-def test_index_iframe_has_no_sandbox_and_posts_carry_the_csp():
-    # A sandbox would hide the images of a framed post in Chrome over file://
-    # and block target=_blank links. The CSP in each post is the protection.
+def _built_docs(root):
+    import json
+    import build_index
+    out = build_index.build(str(root), str(root / "out.html"), quiet=True)
+    page = Path(out).read_text()
+    raw = page.split("const DOCS = ", 1)[1].split(";\nconst META", 1)[0]
+    return {d["h"]: d for d in json.loads(raw.replace("<\\/", "</"))}
+
+
+def test_index_frames_only_posts_with_the_csp_prefix_without_sandbox(tmp_path):
+    new = tmp_path / "new_20260101"
+    old = tmp_path / "old_20250101"
+    new.mkdir()
+    old.mkdir()
+    (new / "index.html").write_text(
+        postsafety.secure_post_html("<title>n</title><p>x</p>"), encoding="utf-8")
+    (old / "index.html").write_text("<title>o</title><script>1</script>", encoding="utf-8")
+    (tmp_path / "loose_20240101.html").write_text(
+        "<title>l</title><p>y</p>", encoding="utf-8")
+    # A file that only mentions the policy later on is not a secured post.
+    (tmp_path / "late_20240202.html").write_text(
+        "<p>z</p>" + postsafety.PREFIX, encoding="utf-8")
+    docs = _built_docs(tmp_path)
+    assert docs["new_20260101/index.html"]["csp"] is True
+    assert docs["old_20250101/index.html"]["csp"] is False
+    assert docs["loose_20240101.html"]["csp"] is False
+    assert docs["late_20240202.html"]["csp"] is False
+
+
+def test_index_frame_is_sandboxed_by_default_and_unsandboxed_only_for_csp_posts():
     page = (TOOL_DIR / "assets" / "index_template.html").read_text()
     tag = page.split('<iframe id="frame"', 1)[1].split(">", 1)[0]
-    assert "sandbox" not in tag
+    assert 'sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"' in tag
+    assert 'if (d.csp) $("frame").removeAttribute("sandbox");' in page
     assert postsafety.secure_post_html("<p>x</p>").startswith(postsafety.PREFIX)
 
 

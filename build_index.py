@@ -31,6 +31,7 @@ import webbrowser
 from html.parser import HTMLParser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import postsafety  # noqa: E402
 import provenance  # noqa: E402  — sibling module, needs the script dir on sys.path
 import outdir  # noqa: E402
 
@@ -208,6 +209,13 @@ def series_of(stem):
     return head
 
 
+def has_csp_prefix(path):
+    """True when the file starts with postsafety.PREFIX, byte for byte."""
+    prefix = postsafety.PREFIX.encode("utf-8")
+    with open(path, "rb") as f:
+        return f.read(len(prefix)) == prefix
+
+
 def read_post(path, root):
     with open(path, encoding="utf-8", errors="replace") as f:
         raw = f.read()
@@ -271,6 +279,7 @@ def read_post(path, root):
         "s": series_of(stem),
         "img": parser.images,
         "kb": round(os.path.getsize(path) / 1024),
+        "csp": has_csp_prefix(path),
     }
 
 
