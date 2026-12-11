@@ -373,7 +373,9 @@ def test_a_link_around_an_image_does_not_shift_duplicate_names():
     renames = [("x.png", "x.png"), ("x.png", "x_2.png")]
     html = '<a href="x.png"><img src="x.png"></a><img src="x.png"><a href="x.png">big</a>'
     assert postsafety.rewrite_image_refs(html, renames) == (
-        '<a href="x.png"><img src="x.png"></a><img src="x_2.png"><a href="x_2.png">big</a>')
+        '<a href="x.png"><img src="x.png"></a><img src="x_2.png"><a href="x.png">big</a>')
+    assert postsafety.rewrite_image_refs('<a href="y.png">y</a>', [("y.png", "y_2.png")]) == (
+        '<a href="y_2.png">y</a>')
 
 
 def test_reference_right_after_a_quoted_value_is_rewritten():

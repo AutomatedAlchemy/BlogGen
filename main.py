@@ -1581,6 +1581,11 @@ Be thorough - your analysis drives the blogpost generation."""
             for desc, name in zip(image_descriptions, postsafety.unique_image_names(
                     [d['filename'] for d in image_descriptions])):
                 desc['filename'] = name
+            # The writer gets the final names from image_descriptions; drop the
+            # model's own name list so it cannot reuse the raw suggestions.
+            analysis_text = re.sub(
+                r'IMAGE_DESCRIPTIONS_START.*?IMAGE_DESCRIPTIONS_END', '',
+                analysis_text, flags=re.DOTALL)
 
             return analysis_text, image_descriptions, message_content
 

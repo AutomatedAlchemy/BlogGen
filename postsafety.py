@@ -291,8 +291,8 @@ def rewrite_image_refs(html, renames):
     """Point image references at the names the images were saved under.
 
     renames is a list of (wanted, saved) pairs, one per image, in image order.
-    Covers src, href and poster values (quoted or not; a link reuses the file
-    of the image it belongs to), every URL of a srcset
+    Covers src, href and poster values (quoted or not; a link to a name that
+    several images wanted is left as written), every URL of a srcset
     (descriptors are kept), url(...) in style attributes and <style> blocks, and
     a leading ./. Only a value that equals a wanted name exactly is replaced, so
     myfig.png is not touched by a rename of fig.png. When several images wanted
@@ -302,15 +302,13 @@ def rewrite_image_refs(html, renames):
     queues = {}
     for wanted, saved in renames:
         queues.setdefault(wanted, []).append(saved)
+    queues_all = {w: list(q) for w, q in queues.items()}
     if not any(w != s for w, s in renames):
         return html
 
-    last = {}
-
     def new_name(url, consume=True):
         # An image-loading reference (src, poster, srcset, url()) takes the next
-        # file for a duplicated name. A link (href) takes the file the latest
-        # such reference got, or the next one if none came yet, so a linked
+        # file for a duplicated name. A link (href) never takes one, so a linked
         # image does not shift the files of the images after it.
         lead = "./" if url.startswith("./") else ""
         wanted = url[len(lead):]
@@ -318,10 +316,10 @@ def rewrite_image_refs(html, renames):
         if not queue:
             return url
         if not consume:
-            return lead + last.get(wanted, queue[0])
-        chosen = queue.pop(0) if len(queue) > 1 else queue[0]
-        last[wanted] = chosen
-        return lead + chosen
+            # Which of several same-named images a link means cannot be told
+            # from the HTML; leave such a link as written.
+            return lead + queue[0] if len(set(queues_all[wanted])) == 1 else url
+        return lead + (queue.pop(0) if len(queue) > 1 else queue[0])
 
     def css(text):
         return _CSS_URL.sub(
