@@ -598,18 +598,21 @@ function paintSel(){
 }
 
 /* --------------------------------------------------------------- preview */
+const SANDBOX_PLAIN = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
+const SANDBOX_CSP = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox";
 function open(n, newTab){
   const row = state.rows[n];
   if (!row) return;
   const d = DOCS[row.i];
   state.sel = n; paintSel();
   if (newTab || !wide.matches){ window.open(d.h, "_blank", "noopener"); return; }
-  // Only a post that starts with the CSP (d.csp, decided when the index is
-  // built) is framed without a sandbox. Any older post stays sandboxed.
-  const SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
-  state.loads = 0;
-  if (d.csp) $("frame").removeAttribute("sandbox");
-  else $("frame").setAttribute("sandbox", SANDBOX);
+  // The frame is always sandboxed and never gets the top-navigation flag, so
+  // a post cannot navigate the index. A post that starts with the CSP (d.csp,
+  // decided when the index is built) also gets allow-same-origin: without it the post
+  // has an opaque origin and its images do not load. The CSP limits what its
+  // scripts can reach. Any other post runs unrestricted scripts, so it never
+  // gets allow-same-origin.
+  $("frame").setAttribute("sandbox", d.csp ? SANDBOX_CSP : SANDBOX_PLAIN);
   $("frame").src = d.h;
   $("pvt").textContent = d.t;
   $("pvd").textContent = d.dt + " · " + fmt(d.w) + " W · " + d.kb + " kB";
@@ -617,18 +620,10 @@ function open(n, newTab){
   $("pvclose").hidden = false;
   document.body.classList.add("pv-open");
 }
-// A frame without sandbox may show only the post it was opened for. Any load
-// after the first one is a navigation away from it, so the preview is closed
-// and the sandbox comes back.
-$("frame").addEventListener("load", () => {
-  const f = $("frame");
-  if (!f.hasAttribute("src") || f.hasAttribute("sandbox")) return;
-  if (++state.loads > 1) closePreview();
-});
 function closePreview(){
   document.body.classList.remove("pv-open");
   $("frame").removeAttribute("src");
-  $("frame").setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox");
+  $("frame").setAttribute("sandbox", SANDBOX_PLAIN);
   $("pvt").textContent = "Vorschau"; $("pvd").textContent = "";
   $("pvopen").hidden = true; $("pvclose").hidden = true;
 }
