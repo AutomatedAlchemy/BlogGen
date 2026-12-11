@@ -253,7 +253,9 @@ _REF = re.compile(
     r"""|(?P<tag><[a-zA-Z]""" + _ATTR_QUOTED + r"""*>)""",
     re.I | re.S)
 _ATTR = re.compile(
-    r"""(?P<pre>[\s/])(?P<name>[^\s"'>/=]+)(?P<eq>\s*=\s*)(?P<val>""" + _VALUE + ")",
+    # An attribute may also follow the closing quote of the previous value
+    # directly (<img alt="x"src="a.png">); browsers read it as an attribute.
+    r"""(?P<pre>[\s/]|(?<=["']))(?P<name>[^\s"'>/=]+)(?P<eq>\s*=\s*)(?P<val>""" + _VALUE + ")",
     re.S)
 _CSS_URL = re.compile(r"""(url\(\s*)(["']?)([^"')]*?)\2(\s*\))""", re.I)
 
