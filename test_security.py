@@ -327,3 +327,9 @@ def test_self_closing_unquoted_value_is_rewritten():
     assert out == "<img src=fig_2.png/>"
     out = postsafety.rewrite_image_refs("<a href=x/y.png>", [("x/y.png", "z.png")])
     assert out == "<a href=z.png>"
+
+
+def test_index_closes_an_unsandboxed_preview_that_navigates_away():
+    page = (TOOL_DIR / "assets" / "index_template.html").read_text()
+    assert "state.loads = 0;" in page
+    assert 'addEventListener("load"' in page and "++state.loads > 1" in page

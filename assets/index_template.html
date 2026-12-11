@@ -607,6 +607,7 @@ function open(n, newTab){
   // Only a post that starts with the CSP (d.csp, decided when the index is
   // built) is framed without a sandbox. Any older post stays sandboxed.
   const SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
+  state.loads = 0;
   if (d.csp) $("frame").removeAttribute("sandbox");
   else $("frame").setAttribute("sandbox", SANDBOX);
   $("frame").src = d.h;
@@ -616,6 +617,14 @@ function open(n, newTab){
   $("pvclose").hidden = false;
   document.body.classList.add("pv-open");
 }
+// A frame without sandbox may show only the post it was opened for. Any load
+// after the first one is a navigation away from it, so the preview is closed
+// and the sandbox comes back.
+$("frame").addEventListener("load", () => {
+  const f = $("frame");
+  if (!f.hasAttribute("src") || f.hasAttribute("sandbox")) return;
+  if (++state.loads > 1) closePreview();
+});
 function closePreview(){
   document.body.classList.remove("pv-open");
   $("frame").removeAttribute("src");
