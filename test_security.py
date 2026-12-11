@@ -404,3 +404,21 @@ def test_a_failed_temp_delete_keeps_the_text(main_mod, tmp_path, monkeypatch):
         raise PermissionError(path)
     monkeypatch.setattr(main_mod.os, "remove", refuse)
     assert main_mod.read_raw_text(str(temp), is_temp=True) == "pasted"
+
+
+def test_the_old_skills_temp_file_is_still_deleted(main_mod, tmp_path, monkeypatch):
+    import tempfile
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
+    old = tmp_path / "sb_text.txt"
+    old.write_text("pasted", encoding="utf-8")
+    assert main_mod.read_raw_text(str(old)) == "pasted"
+    assert not old.exists()
+    other = tmp_path / "notes.txt"
+    other.write_text("mine", encoding="utf-8")
+    main_mod.read_raw_text(str(other))
+    assert other.exists()
+    elsewhere = tmp_path / "sub"
+    elsewhere.mkdir()
+    (elsewhere / "sb_text.txt").write_text("mine", encoding="utf-8")
+    main_mod.read_raw_text(str(elsewhere / "sb_text.txt"))
+    assert (elsewhere / "sb_text.txt").exists()

@@ -1442,13 +1442,25 @@ def _rmdir_if_temp(path):
             pass
 
 
+# The temp file that skills installed before --raw-text-is-temp existed write
+# and pass without the flag. It is still deleted after reading.
+LEGACY_TEMP_TEXT = "sb_text.txt"
+
+
+def _is_legacy_temp(path):
+    import tempfile
+    folder, name = os.path.split(os.path.abspath(path))
+    return (name == LEGACY_TEMP_TEXT
+            and os.path.realpath(folder) == os.path.realpath(tempfile.gettempdir()))
+
+
 def read_raw_text(path, is_temp=False):
     """Read the pasted-text file. Delete it afterwards only when the caller
-    marked it as a temp file it created (--raw-text-is-temp); a file the user
-    passed in is theirs and stays."""
+    marked it as a temp file it created (--raw-text-is-temp), or when it is the
+    old skills' /tmp/sb_text.txt; a file the user passed in is theirs and stays."""
     with open(path, 'r', encoding='utf-8') as f:
         text = f.read().strip()
-    if is_temp:
+    if is_temp or _is_legacy_temp(path):
         try:
             os.remove(path)
         except OSError:
