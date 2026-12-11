@@ -87,6 +87,8 @@ PY={python}
 #    <script> pair if there is no maths. Write the result anywhere, e.g.
 #    the scratchpad.
 # 2. Reference images by BASENAME ONLY: <img src="fig1.png">
+#    The published post blocks JavaScript (other than the template's MathJax),
+#    external CSS and fonts, and remote images: use inline CSS and local files.
 # 2b. Write in the language of the source: a German screenshot/PDF/conversation
 #     gets a German post. Set <html lang="de"> to match - the index reads it.
 # 3. Publish (creates blogposts/<slug>_<timestamp>/, copies images, opens Firefox):
@@ -1200,12 +1202,13 @@ STEP 1 - PLANNING (think out loud):
 Before writing any HTML, plan your approach:
 - What sections and structure will best present this content?
 - What color scheme and typography fits the domain/topic? (e.g., scientific = clean blues, art = vibrant, code = dark theme)
-- Would any interactive elements enhance understanding? Consider:
+- Would any interactive elements enhance understanding? Use HTML and CSS only
+  (the saved post blocks JavaScript, see STEP 3). Consider:
   * CSS animations (fade-ins, highlights, hover effects)
-  * Expandable/collapsible sections for detailed explanations
-  * Interactive diagrams or visualizations (SVG, CSS-only charts)
-  * Code syntax highlighting if relevant
-  * Tooltips for technical terms
+  * Expandable/collapsible sections with <details>/<summary>
+  * Diagrams as inline SVG or CSS-only charts
+  * Code blocks styled with CSS (no highlighting library)
+  * Tooltips for technical terms (title attribute or CSS :hover)
 - How should the screenshot be presented? (hero image, floating, with annotations?)
 
 STEP 2 - CONTENT REQUIREMENTS:
@@ -1226,6 +1229,10 @@ STEP 3 - HTML/STYLING REQUIREMENTS:
 - Complete, valid HTML5 document with <!DOCTYPE html>
 - Inline CSS in a <style> tag with modern, readable typography
 - Implement the styling and interactive elements you planned above
+- The saved post carries a Content-Security-Policy. The browser blocks every
+  <script> except the MathJax line below, every external stylesheet or font
+  (no Google Fonts, no CDN CSS), remote images and network requests. Use inline
+  CSS, system fonts, local image files and data: URLs only.
 - Responsive design (works on mobile and desktop)
 - Include the image with: <img src="{image_filename}" alt="Screenshot">
 - Proper meta tags for charset and viewport
@@ -1652,11 +1659,12 @@ STEP 1 - PLANNING (think out loud):
 Before writing any HTML, plan your approach:
 - What sections and structure will best present this content?
 - What color scheme and typography fits the domain/topic?
-- Would any interactive elements enhance understanding? Consider:
+- Would any interactive elements enhance understanding? Use HTML and CSS only
+  (the saved post blocks JavaScript, see STEP 3). Consider:
   * CSS animations (fade-ins, highlights, hover effects)
-  * Expandable/collapsible sections for detailed explanations
-  * Code syntax highlighting if relevant
-  * Tooltips for technical terms
+  * Expandable/collapsible sections with <details>/<summary>
+  * Code blocks styled with CSS (no highlighting library)
+  * Tooltips for technical terms (title attribute or CSS :hover)
 - How should the images be integrated? (gallery, inline, with captions?)
 
 STEP 2 - CONTENT REQUIREMENTS:
@@ -1676,6 +1684,10 @@ STEP 3 - HTML/STYLING REQUIREMENTS:
 - Complete, valid HTML5 document with <!DOCTYPE html>
 - Inline CSS in a <style> tag with modern, readable typography
 - Implement the styling and interactive elements you planned above
+- The saved post carries a Content-Security-Policy. The browser blocks every
+  <script> except the MathJax line below, every external stylesheet or font
+  (no Google Fonts, no CDN CSS), remote images and network requests. Use inline
+  CSS, system fonts, local image files and data: URLs only.
 - Responsive design (works on mobile and desktop)
 - Proper meta tags for charset and viewport
 - Include images with appropriate styling and captions
