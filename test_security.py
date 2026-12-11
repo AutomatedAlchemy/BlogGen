@@ -57,6 +57,30 @@ def test_save_content_does_not_write_outside_or_overwrite(main_mod, tmp_path, mo
     assert (post / "marker_must_not_appear.png").exists()
 
 
+def test_save_content_keeps_each_image_reference_on_its_own_file(main_mod, tmp_path, monkeypatch):
+    post = tmp_path / "post"
+    post.mkdir()
+    a, b, c = (tmp_path / n for n in ("a.png", "b.png", "c.png"))
+    a.write_bytes(b"A"); b.write_bytes(b"B"); c.write_bytes(b"C")
+    monkeypatch.setattr(main_mod, "_session_post_dir", lambda base: str(post))
+    monkeypatch.setattr(main_mod, "_record_provenance", lambda d, h: h)
+    monkeypatch.setattr(main_mod.webbrowser, "register", lambda *a, **k: None)
+    monkeypatch.setattr(main_mod.webbrowser, "get",
+                        lambda *a, **k: type("B", (), {"open": lambda s, u: None})())
+    descs = [
+        {"original_path": str(a), "filename": "fig.png", "description": ""},
+        {"original_path": str(b), "filename": "fig.png", "description": ""},
+        {"original_path": str(c), "filename": "myfig.png", "description": ""},
+    ]
+    html = '<img src="fig.png"><img src="fig.png"><img src="myfig.png">'
+    main_mod.save_and_open_blogpost_content(html, descs, "t")
+    out = (post / "index.html").read_text(encoding="utf-8")
+    assert '<img src="fig.png"><img src="fig_2.png"><img src="myfig.png">' in out
+    assert (post / "fig.png").read_bytes() == b"A"
+    assert (post / "fig_2.png").read_bytes() == b"B"
+    assert (post / "myfig.png").read_bytes() == b"C"
+
+
 def test_every_post_gets_a_strict_csp_first_in_head():
     html = postsafety.secure_post_html(
         "<!DOCTYPE html><html><head><title>t</title>"

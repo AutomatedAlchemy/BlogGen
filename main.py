@@ -1727,18 +1727,20 @@ def save_and_open_blogpost_content(html_content, image_descriptions, source_name
     html_path = os.path.join(post_dir, "index.html")
 
     # Copy all images into this post's folder, next to index.html
+    renames = []
     for desc in image_descriptions:
         src_path = desc['original_path']
         if os.path.exists(src_path):
             # The model chose this name: keep a plain basename, never overwrite.
             dst_filename = postsafety.safe_image_name(post_dir, desc['filename'])
             dst_path = os.path.join(post_dir, dst_filename)
-            if dst_filename != desc['filename']:
-                # Keep the reference in the HTML in step with the saved name.
-                html_content = html_content.replace(desc['filename'], dst_filename)
-                desc['filename'] = dst_filename
+            renames.append((desc['filename'], dst_filename))
+            desc['filename'] = dst_filename
             shutil.copy(src_path, dst_path)
             print(colored(f"Saved image: {dst_filename}", "cyan"))
+    # Keep the references in the HTML in step with the saved names: exact
+    # src/href values only, one image per reference.
+    html_content = postsafety.rewrite_image_refs(html_content, renames)
 
     html_content = _record_provenance(post_dir, html_content)
 
