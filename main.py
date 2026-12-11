@@ -390,6 +390,7 @@ _SESSION_POST_DIR = None
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 import provenance  # noqa: E402  — sibling module, needs SCRIPT_DIR on sys.path
+import postsafety  # noqa: E402  — sibling module, needs SCRIPT_DIR on sys.path
 
 _SOURCE_INPUTS = []      # files this run actually read
 _SOURCE_DECLARED = []    # --source values, if the caller named an origin
@@ -1715,9 +1716,14 @@ def save_and_open_blogpost_content(html_content, image_descriptions, source_name
     # Copy all images into this post's folder, next to index.html
     for desc in image_descriptions:
         src_path = desc['original_path']
-        dst_filename = desc['filename']
-        dst_path = os.path.join(post_dir, dst_filename)
         if os.path.exists(src_path):
+            # The model chose this name: keep a plain basename, never overwrite.
+            dst_filename = postsafety.safe_image_name(post_dir, desc['filename'])
+            dst_path = os.path.join(post_dir, dst_filename)
+            if dst_filename != desc['filename']:
+                # Keep the reference in the HTML in step with the saved name.
+                html_content = html_content.replace(desc['filename'], dst_filename)
+                desc['filename'] = dst_filename
             shutil.copy(src_path, dst_path)
             print(colored(f"Saved image: {dst_filename}", "cyan"))
 
