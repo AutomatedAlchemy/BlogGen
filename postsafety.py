@@ -92,6 +92,9 @@ _ATTR_NAME = re.compile(
     r"""(?:^|[\s/])([^\s"'>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]*))?""")
 
 
+_HTTP_EQUIV = re.compile(r"http-equiv", re.I)
+
+
 def _is_http_equiv(tag):
     return any(m.group(1).lower() == "http-equiv"
                for m in _ATTR_NAME.finditer(tag[len("<meta"):-1]))
@@ -108,8 +111,12 @@ def strip_http_equiv_meta(html):
         out = _META_TAG.sub(
             lambda m: "" if _is_http_equiv(m.group(0)) else m.group(0), html)
         if out == html:
-            return out
+            break
         html = out
+    # A browser also reads tags this parser does not (an attribute right after
+    # a closing quote, an unbalanced quote). Attribute names cannot be escaped,
+    # so renaming every remaining "http-equiv" leaves no such attribute at all.
+    return _HTTP_EQUIV.sub("data-removed-equiv", html)
 
 
 def secure_post_html(html):

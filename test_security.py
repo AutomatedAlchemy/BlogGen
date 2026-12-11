@@ -129,8 +129,16 @@ def test_every_meta_with_http_equiv_is_removed():
     for tag in evil:
         out = postsafety.secure_post_html("<head>" + tag + "</head><p>ok</p>")
         assert out == postsafety.PREFIX + "<head></head><p>ok</p>", tag
-    keep = '<meta name="viewport" content="http-equiv=refresh"><meta charset="utf-8">'
+    keep = '<meta name="viewport" content="width=device-width"><meta charset="utf-8">'
     assert postsafety.secure_post_html(keep) == postsafety.PREFIX + keep
+
+
+def test_no_http_equiv_survives_tags_the_parser_misreads():
+    for tag in ('<meta content="0;url=https://x/"http-equiv=refresh>',
+                "<meta a\"b http-equiv=refresh content=0;url=https://x>",
+                "<meta content='0'HTTP-EQUIV='refresh'>"):
+        body = postsafety.secure_post_html(tag)[len(postsafety.PREFIX):]
+        assert "http-equiv" not in body.lower(), tag
 
 
 def test_model_text_never_precedes_the_csp():
