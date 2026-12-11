@@ -133,12 +133,36 @@ def test_every_meta_with_http_equiv_is_removed():
     assert postsafety.secure_post_html(keep) == postsafety.PREFIX + keep
 
 
-def test_no_http_equiv_survives_tags_the_parser_misreads():
+def test_meta_tags_a_browser_reads_are_removed():
     for tag in ('<meta content="0;url=https://x/"http-equiv=refresh>',
                 "<meta a\"b http-equiv=refresh content=0;url=https://x>",
-                "<meta content='0'HTTP-EQUIV='refresh'>"):
-        body = postsafety.secure_post_html(tag)[len(postsafety.PREFIX):]
-        assert "http-equiv" not in body.lower(), tag
+                "<meta content='0'HTTP-EQUIV='refresh'>",
+                "<meta http-equiv=refresh/>",
+                "<meta/http-equiv=refresh/>"):
+        out = postsafety.secure_post_html("<p>a</p>" + tag + "<p>b</p>")
+        assert out == postsafety.PREFIX + "<p>a</p><p>b</p>", tag
+
+
+def test_meta_inside_another_tags_quoted_value_or_a_comment_is_still_checked():
+    html = '<!-- <meta title=" --><meta http-equiv=refresh content=0>"> -->'
+    out = postsafety.secure_post_html(html)
+    assert "refresh" not in out[len(postsafety.PREFIX):]
+    out = postsafety.secure_post_html('<meta title="<meta http-equiv=refresh>">')
+    assert "refresh" not in out[len(postsafety.PREFIX):]
+
+
+def test_meta_names_are_compared_exactly():
+    for tag in ("<meta http\x00-equiv=refresh content=0>",
+                "<meta name=viewport content=\"http-equiv=refresh\">",
+                "<meta http-equivalent=refresh>",
+                "<meta http-equiv=refresh"):  # no closing ">": browsers drop it
+        assert postsafety.secure_post_html(tag) == postsafety.PREFIX + tag, tag
+
+
+def test_prose_and_escaped_code_naming_http_equiv_stay_as_written():
+    for text in ("<p>http-equiv</p>", "&lt;meta http-equiv=x&gt;",
+                 "<pre><code>&lt;meta http-equiv=refresh&gt;</code></pre>"):
+        assert postsafety.secure_post_html(text) == postsafety.PREFIX + text
 
 
 def test_model_text_never_precedes_the_csp():
@@ -188,11 +212,19 @@ def test_index_frames_only_posts_with_the_csp_prefix_without_sandbox(tmp_path):
     assert docs["late_20240202.html"]["csp"] is False
 
 
-def test_index_frame_is_sandboxed_by_default_and_unsandboxed_only_for_csp_posts():
+def test_index_frame_is_always_sandboxed_and_same_origin_only_for_csp_posts():
     page = (TOOL_DIR / "assets" / "index_template.html").read_text()
+    plain = "allow-scripts allow-popups allow-popups-to-escape-sandbox"
+    csp = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
     tag = page.split('<iframe id="frame"', 1)[1].split(">", 1)[0]
-    assert 'sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"' in tag
-    assert 'if (d.csp) $("frame").removeAttribute("sandbox");' in page
+    assert f'sandbox="{plain}"' in tag
+    assert f'const SANDBOX_PLAIN = "{plain}";' in page
+    assert f'const SANDBOX_CSP = "{csp}";' in page
+    assert '$("frame").setAttribute("sandbox", d.csp ? SANDBOX_CSP : SANDBOX_PLAIN);' in page
+    assert "same-origin" not in plain
+    assert "allow-top-navigation" not in page
+    assert "removeAttribute(\"sandbox\")" not in page
+    assert "removeAttribute('sandbox')" not in page
     assert postsafety.secure_post_html("<p>x</p>").startswith(postsafety.PREFIX)
 
 
@@ -335,9 +367,3 @@ def test_self_closing_unquoted_value_is_rewritten():
     assert out == "<img src=fig_2.png/>"
     out = postsafety.rewrite_image_refs("<a href=x/y.png>", [("x/y.png", "z.png")])
     assert out == "<a href=z.png>"
-
-
-def test_index_closes_an_unsandboxed_preview_that_navigates_away():
-    page = (TOOL_DIR / "assets" / "index_template.html").read_text()
-    assert "state.loads = 0;" in page
-    assert 'addEventListener("load"' in page and "++state.loads > 1" in page

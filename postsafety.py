@@ -87,36 +87,146 @@ PREFIX = '<!DOCTYPE html><meta charset="utf-8">' + CSP_META
 
 
 _ATTR_QUOTED = r"""(?:"[^"]*"|'[^']*'|[^>"'])"""
-_META_TAG = re.compile(r"<meta(?=[\s/>])" + _ATTR_QUOTED + r"*>", re.I)
-_ATTR_NAME = re.compile(
-    r"""(?:^|[\s/])([^\s"'>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]*))?""")
+_META_START = re.compile(r"<meta(?=[\t\n\f\r />])", re.I)
+_WS = "\t\n\f\r "
 
 
-_HTTP_EQUIV = re.compile(r"http-equiv", re.I)
+def _scan_meta(html, pos):
+    """Parse the <meta start tag at html[pos] the way a browser tokenizer does.
 
+    Returns (end, has_http_equiv). end is the index after the closing ">", or
+    None when the input ends inside the tag (a browser drops such a tag).
+    """
+    n = len(html)
+    i = pos + len("<meta")
+    state = "tagname"
+    name = []
+    found = False
 
-def _is_http_equiv(tag):
-    return any(m.group(1).lower() == "http-equiv"
-               for m in _ATTR_NAME.finditer(tag[len("<meta"):-1]))
+    def finish_name():
+        nonlocal found
+        if "".join(name).lower() == "http-equiv":
+            found = True
+        name.clear()
+
+    while i < n:
+        c = html[i]
+        if state == "tagname":
+            if c in _WS:
+                state = "before_name"
+            elif c == "/":
+                state = "self_closing"
+            elif c == ">":
+                return i + 1, found
+            i += 1
+        elif state == "before_name":
+            if c in _WS:
+                i += 1
+            elif c == "/":
+                state = "self_closing"
+                i += 1
+            elif c == ">":
+                return i + 1, found
+            else:
+                # "=" here starts a name, like any other character.
+                state = "name"
+                name.append(c)
+                i += 1
+        elif state == "name":
+            if c in _WS or c in "/>":
+                finish_name()
+                state = "after_name"
+            elif c == "=":
+                finish_name()
+                state = "before_value"
+                i += 1
+            else:
+                name.append("\ufffd" if c == "\0" else c)
+                i += 1
+        elif state == "after_name":
+            if c in _WS:
+                i += 1
+            elif c == "/":
+                state = "self_closing"
+                i += 1
+            elif c == "=":
+                state = "before_value"
+                i += 1
+            elif c == ">":
+                return i + 1, found
+            else:
+                state = "name"
+                name.append(c)
+                i += 1
+        elif state == "before_value":
+            if c in _WS:
+                i += 1
+            elif c == '"':
+                state = "dq"
+                i += 1
+            elif c == "'":
+                state = "sq"
+                i += 1
+            elif c == ">":
+                return i + 1, found
+            else:
+                state = "unquoted"
+        elif state in ("dq", "sq"):
+            if c == ('"' if state == "dq" else "'"):
+                state = "after_quoted"
+            i += 1
+        elif state == "unquoted":
+            if c in _WS:
+                state = "before_name"
+            elif c == ">":
+                return i + 1, found
+            i += 1
+        elif state == "after_quoted":
+            if c in _WS:
+                state = "before_name"
+                i += 1
+            elif c == "/":
+                state = "self_closing"
+                i += 1
+            elif c == ">":
+                return i + 1, found
+            else:
+                state = "before_name"  # reconsume: starts a new attribute
+        else:  # self_closing
+            if c == ">":
+                return i + 1, found
+            state = "before_name"  # reconsume
+    return None, found
 
 
 def strip_http_equiv_meta(html):
     """Remove every <meta> tag that has an http-equiv attribute (any value).
 
     A refresh would navigate a post away from the page the index framed. Only
-    the CSP meta in PREFIX may carry http-equiv. Repeats until nothing is left,
-    so removing one tag cannot join its neighbours into a new one.
+    the CSP meta in PREFIX may carry http-equiv. Every "<meta" is parsed on its
+    own, also inside a comment or another tag's quoted value, because a browser
+    may read it as a real tag. Repeats until nothing changes, so removing one
+    tag cannot join its neighbours into a new one. Text that is not a meta tag
+    (prose, escaped code) is left as written.
     """
     while True:
-        out = _META_TAG.sub(
-            lambda m: "" if _is_http_equiv(m.group(0)) else m.group(0), html)
-        if out == html:
-            break
-        html = out
-    # A browser also reads tags this parser does not (an attribute right after
-    # a closing quote, an unbalanced quote). Attribute names cannot be escaped,
-    # so renaming every remaining "http-equiv" leaves no such attribute at all.
-    return _HTTP_EQUIV.sub("data-removed-equiv", html)
+        cuts = []
+        for m in _META_START.finditer(html):
+            end, found = _scan_meta(html, m.start())
+            if end is not None and found:
+                cuts.append((m.start(), end))
+        if not cuts:
+            return html
+        out, last = [], 0
+        for start, end in cuts:  # merge overlapping cuts
+            if start < last:
+                if end > last:
+                    last = end
+                continue
+            out.append(html[last:start])
+            last = end
+        out.append(html[last:])
+        html = "".join(out)
 
 
 def secure_post_html(html):
