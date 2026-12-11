@@ -1576,6 +1576,12 @@ Be thorough - your analysis drives the blogpost generation."""
                         'description': f'Image {i+1} from {source_name}'
                     })
 
+            # One file name per image before the post is written, so the HTML
+            # never refers to two images by the same name.
+            for desc, name in zip(image_descriptions, postsafety.unique_image_names(
+                    [d['filename'] for d in image_descriptions])):
+                desc['filename'] = name
+
             return analysis_text, image_descriptions, message_content
 
         except Exception as e:

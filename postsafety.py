@@ -23,6 +23,32 @@ def _cap_bytes(name, limit=MAX_NAME_BYTES):
     return (stem or "image") + ext
 
 
+def _clean_name(wanted, fallback):
+    """Basename only, characters outside [\\w.-] replaced, no leading dot, capped.
+    Returns (stem, ext)."""
+    name = os.path.basename(str(wanted or "").replace("\\", "/"))
+    name = _NAME_OK.sub("_", name).lstrip(".")
+    if not name or not name.strip("_"):
+        name = fallback
+    return os.path.splitext(_cap_bytes(name, MAX_NAME_BYTES - 6))
+
+
+def unique_image_names(wanted_names, fallback="image.png"):
+    """Clean the model's suggested names and make them unique, before the HTML
+    that refers to them is written. Two images that wanted fig.png become
+    fig.png and fig_2.png, so every reference in the post names one file."""
+    taken, out = set(), []
+    for wanted in wanted_names:
+        stem, ext = _clean_name(wanted, fallback)
+        candidate, n = stem + ext, 1
+        while candidate.lower() in taken or candidate.lower() in RESERVED_NAMES:
+            n += 1
+            candidate = f"{stem}_{n}{ext}"
+        taken.add(candidate.lower())
+        out.append(candidate)
+    return out
+
+
 def safe_image_name(post_dir, wanted, fallback="image.png"):
     """Return a file name that is safe to create inside post_dir.
 
@@ -30,14 +56,9 @@ def safe_image_name(post_dir, wanted, fallback="image.png"):
     leading dots and names that resolve outside post_dir, and never returns the
     name of an existing file: a duplicate gets _2, _3, ... before the extension.
     """
-    name = os.path.basename(str(wanted or "").replace("\\", "/"))
-    name = _NAME_OK.sub("_", name).lstrip(".")
-    if not name or not name.strip("_"):
-        name = fallback
+    stem, ext = _clean_name(wanted, fallback)
     root = os.path.realpath(post_dir)
-    stem, ext = os.path.splitext(_cap_bytes(name, MAX_NAME_BYTES - 6))
-    name = stem + ext
-    candidate, n = name, 1
+    candidate, n = stem + ext, 1
     while True:
         target = os.path.realpath(os.path.join(root, candidate))
         if os.path.dirname(target) != root:

@@ -380,3 +380,10 @@ def test_reference_right_after_a_quoted_value_is_rewritten():
     renames = [("fig.png", "fig_2.png")]
     assert postsafety.rewrite_image_refs('<img alt="x"src="fig.png">', renames) == (
         '<img alt="x"src="fig_2.png">')
+
+
+def test_suggested_names_are_unique_before_the_post_is_written():
+    names = postsafety.unique_image_names(
+        ["fig.png", "fig.png", "../FIG.png", "index.html", "", "a b.png"])
+    assert names == ["fig.png", "fig_2.png", "FIG_3.png", "index_2.html", "image.png", "a_b.png"]
+    assert len({n.lower() for n in names}) == len(names)
