@@ -29,7 +29,8 @@ if "--advertise" in sys.argv:
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 if ROOT_DIR not in sys.path:
-    sys.path.insert(0, ROOT_DIR)
+    # Appended, so a same-named file up there can never shadow the standard library.
+    sys.path.append(ROOT_DIR)
 
 # ================= CLAUDE SKILL (single source of truth) =================
 # Edit SKILL_MD_TEMPLATE here, then run `python main.py --install-skill`.

@@ -121,3 +121,15 @@ def test_raw_text_file_marked_as_temp_is_deleted(main_mod, tmp_path):
 def test_raw_text_is_temp_flag_defaults_off(main_mod, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["main.py", "--raw-text-file", "n.txt"])
     assert main_mod.parse_arguments().raw_text_is_temp is False
+
+
+def test_root_dir_is_appended_not_put_ahead_of_the_stdlib(main_mod, monkeypatch):
+    import importlib.util
+    root = os.path.dirname(os.path.dirname(str(TOOL_DIR)))
+    monkeypatch.setattr(sys, "path", [p for p in sys.path if p != root])
+    spec = importlib.util.spec_from_file_location("sb_main_path_test", TOOL_DIR / "main.py")
+    mod = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "sb_main_path_test", mod)
+    spec.loader.exec_module(mod)
+    assert sys.path[-1] == root
+    assert sys.path.index(root) > sys.path.index(os.path.dirname(os.__file__))
